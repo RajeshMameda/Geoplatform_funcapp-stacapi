@@ -1,0 +1,24 @@
+# Core requirements
+fastapi
+uvicorn[standard]
+pydantic
+python-multipart
+sqlalchemy
+psycopg2-binary
+alembic
+
+# Geospatial
+geopandas
+shapely
+pyproj
+fiona
+
+# STAC API
+stac-fastapi-core
+stac-fastapi-pgstac
+stac-pydantic
+pygeofilter
+
+# Azure
+azure-functions
+azure-storage-blob
