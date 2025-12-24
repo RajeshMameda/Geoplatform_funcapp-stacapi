@@ -71,7 +71,7 @@ stages:
   jobs:
   - deployment: Deploy
     displayName: Deploy
-    environment: 'production'
+    environment: 'AzureCloud'
     pool:
       vmImage: $(vmImageName)
 
