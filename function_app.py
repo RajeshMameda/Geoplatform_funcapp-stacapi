@@ -1,53 +1,41 @@
+import json
+import os
+import logging
+from datetime import datetime
+from typing import Optional, Dict, Any, List
+from urllib.parse import urlencode
+
 import azure.functions as func
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from ingest.db import make_engine
 from sqlalchemy import text
-from typing import Optional, Dict, Any, List
-import os
-import uvicorn
-import logging
+from ingest.db import make_engine
 
 # Configure logging
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
-# This is needed for Azure Functions to discover the app
-app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
+# Import STAC routers
+from stac.collections import router as collections_router
+from stac.items import router as items_router
 
-# Import STAC FastAPI components
-from stac_fastapi.api.app import StacApi
-from stac_fastapi.api.models import create_get_request_model, create_post_request_model
-from stac_fastapi.pgstac.config import Settings
-from stac_fastapi.extensions.core import (
-    FieldsExtension,
-    FilterExtension,
-    # ContextExtension is not available in stac-fastapi-core 6.8.1
-)
-# Bulk transactions are not available in stac-fastapi-core 6.8.1
-# from stac_fastapi.extensions.third_party.bulk_transactions import BulkTransactionsExtension
-from stac_fastapi.pgstac.core import CoreCrudClient
-from stac_fastapi.pgstac.db import close_db_connection, connect_to_db
-from stac_fastapi.pgstac.types.search import PgstacSearch
-
-# Database connection
-engine = make_engine()
-
-# STAC API Configuration
-extensions = [
-    FieldsExtension(),
-    FilterExtension(),
-    # ContextExtension is not available in stac-fastapi-core 6.8.1
-    # ContextExtension(),
-]
-
-# Azure Function HTTP Trigger
-@app.function_name(name="HttpTrigger")
-@app.route(route="{*route}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
-async def main(req: func.HttpRequest, context: func.Context) -> func.HttpResponse:
-    # Initialize FastAPI app
-    fast_app = FastAPI(title="OGC ETL API", version="1.0.0")
+def create_fastapi_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
+    logger.info("Initializing FastAPI application")
+    fast_app = FastAPI(
+        title="OGC ETL API",
+        version="1.0.0",
+        description="OGC API with STAC support",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+        root_path=os.environ.get("API_PREFIX", ""),
+        default_response_class=JSONResponse
+    )
     
     # Enable CORS
     fast_app.add_middleware(
@@ -56,92 +44,229 @@ async def main(req: func.HttpRequest, context: func.Context) -> func.HttpRespons
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["*"]
     )
     
-    # Initialize STAC API
-    api = StacApi(
-        settings=Settings(),
-        app=fast_app,
-        title="OGC ETL STAC API",
-        description="SpatioTemporal Asset Catalog API for OGC ETL",
-        api_version="1.0.0",
-        extensions=extensions,
-        client=CoreCrudClient(),
+    # Include STAC routers with updated prefix
+    fast_app.include_router(
+        collections_router,
+        prefix="/stac/collections",
+        tags=["collections"]
     )
     
-    # Connect to the database when the app starts
-    @fast_app.on_event("startup")
-    async def startup_event():
-        await connect_to_db(fast_app)
+    fast_app.include_router(
+        items_router,
+        prefix="/stac/collections/{collection_id}/items",
+        tags=["items"]
+    )
+    
+    # STAC API root endpoints
+    @fast_app.get("/", response_class=JSONResponse, include_in_schema=False)
+    async def root(request: Request):
+        base_url = str(request.base_url).rstrip("/")
+        return {
+            "stac_version": "1.0.0",
+            "id": "stac-api",
+            "title": "OGC ETL STAC API",
+            "description": "SpatioTemporal Asset Catalog API",
+            "type": "Catalog",
+            "conformsTo": [
+                "https://api.stacspec.org/v1.0.0/core",
+                "https://api.stacspec.org/v1.0.0/collections"
+            ],
+            "links": [
+                {
+                    "rel": "self",
+                    "href": f"{base_url}/",
+                    "type": "application/json"
+                },
+                {
+                    "rel": "root",
+                    "href": f"{base_url}/",
+                    "type": "application/json"
+                },
+                {
+                    "rel": "collections",
+                    "href": f"{base_url}/stac/collections",
+                    "type": "application/json"
+                },
+                {
+                    "rel": "conformance",
+                    "href": f"{base_url}/conformance",
+                    "type": "application/json"
+                },
+                {
+                    "rel": "service-desc",
+                    "href": f"{base_url}/openapi.json",
+                    "type": "application/vnd.oai.openapi+json;version=3.0"
+                },
+                {
+                    "rel": "service-doc",
+                    "href": f"{base_url}/docs",
+                    "type": "text/html"
+                }
+            ]
+        }
 
-    # Close database connection when the app shuts down
-    @fast_app.on_event("shutdown")
-    async def shutdown_event():
-        await close_db_connection(fast_app)
+    @fast_app.get("/conformance")
+    async def conformance():
+        return {
+            "conformsTo": [
+                "https://api.stacspec.org/v1.0.0/core",
+                "https://api.stacspec.org/v1.0.0/collections",
+                "https://api.stacspec.org/v1.0.0/ogcapi-features"
+            ]
+        }
 
     # Health check endpoint
     @fast_app.get("/health")
     async def health_check():
+        logger.info("Health check endpoint called")
         try:
-            # Test database connection
+            logger.info("Attempting to connect to database...")
+            engine = make_engine()
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
-            return {"status": "healthy", "database": "connected"}
+                conn.close()
+            logger.info("Database connection successful")
+            
+            response = {
+                "status": "healthy",
+                "database": "connected",
+                "timestamp": datetime.utcnow().isoformat()
+            }
+            logger.info(f"Health check response: {response}")
+            return response
+            
         except Exception as e:
-            logger.exception("Health check failed")
+            error_msg = f"Health check failed: {str(e)}"
+            logger.exception(error_msg)
             raise HTTPException(
                 status_code=500,
                 detail={
                     "status": "unhealthy",
                     "error": str(e),
-                    "type": type(e).__name__
+                    "timestamp": datetime.utcnow().isoformat()
                 }
             )
 
-    # Original features endpoint for backward compatibility
-    @fast_app.get("/api/features")
-    async def get_features(feature_type: Optional[str] = None):
-        """Get all features with optional filtering by type"""
-        query = """
-            SELECT
-                name,
-                type,
-                area_km2,
-                length_km,
-                year_built,
-                ST_AsGeoJSON(geometry)::json as geometry
-            FROM public.geo_features
-            WHERE 1=1
-        """
+    return fast_app
 
-        params = {}
+# Create the FastAPI app
+fast_app = create_fastapi_app()
 
-        if feature_type:
-            query += " AND type = :feature_type"
-            params["feature_type"] = feature_type
+# Azure Function HTTP Trigger
+app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
-        with engine.connect() as conn:
-            result = conn.execute(text(query), params)
-            features = [
-                {
-                    "type": "Feature",
-                    "properties": {
-                        "name": row[0],
-                        "type": row[1],
-                        "area_km2": float(row[2]) if row[2] else None,
-                        "length_km": float(row[3]) if row[3] else None,
-                        "year_built": int(row[4]) if row[4] else None
-                    },
-                    "geometry": row[5]
-                }
-                for row in result
-            ]
+def normalize_path(path: str) -> str:
+    """Normalize the path by removing the /api prefix if present."""
+    path = path.lstrip('/')
+    if path.startswith('api/'):
+        path = path[4:]
+    return path
 
-        return {"type": "FeatureCollection", "features": features}
+# Main function for Azure Functions
+@app.function_name(name="HttpTrigger")
+@app.route(route="api/{*route}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
+async def main(req: func.HttpRequest, context: func.Context) -> func.HttpResponse:
+    logger.info(f"Received {req.method} request for {req.url}")
     
-    # Handle the request asynchronously with the correct app instance
-    return await func.AsgiMiddleware(fast_app).handle_async(req)
-
-# For local development
-if __name__ == "__main__":
-    uvicorn.run("function_app:fast_app", host="0.0.0.0", port=8000, reload=True)
+    # Handle CORS preflight requests
+    if req.method == "OPTIONS":
+        logger.info("Handling OPTIONS preflight request")
+        return func.HttpResponse(
+            status_code=200,
+            headers={
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
+                "Access-Control-Allow-Headers": "Content-Type, Authorization"
+            }
+        )
+    
+    try:
+        # Get the path from route parameters
+        path = req.route_params.get("route", "")
+        path = normalize_path(path)
+        
+        # Get query parameters
+        query_string = urlencode(req.params, doseq=True).encode('utf-8')
+        
+        # Get request body and content type
+        content_type = req.headers.get('content-type', '')
+        body = req.get_body()  # Synchronous call, no await needed
+        
+        # Create headers, ensuring content-type is properly set
+        headers = [(k.lower().encode(), v.encode()) for k, v in req.headers.items()]
+        if content_type and 'content-type' not in {h[0].decode() for h in headers}:
+            headers.append((b'content-type', content_type.encode()))
+        
+        # Create ASGI scope
+        scope = {
+            "type": "http",
+            "method": req.method,
+            "path": f"/{path}",
+            "headers": headers,
+            "query_string": query_string,
+            "http_version": "1.1",
+            "scheme": "http",
+            "client": None,
+            "server": None,
+            "asgi": {"version": "3.0"}
+        }
+        
+        # Create a simple ASGI receive function
+        async def receive():
+            return {
+                "type": "http.request",
+                "body": body,
+                "more_body": False
+            }
+        
+        # Create a simple ASGI send function
+        response_headers = []
+        response_status = 200
+        response_body = b""
+        
+        async def send(message):
+            nonlocal response_status, response_body
+            if message["type"] == "http.response.start":
+                response_status = message["status"]
+                response_headers.extend((k.decode(), v.decode()) for k, v in message.get("headers", []))
+            elif message["type"] == "http.response.body":
+                response_body += message.get("body", b"")
+        
+        # Call the FastAPI app
+        await fast_app(scope, receive, send)
+        
+        # Build response headers, ensuring Content-Length is set correctly
+        headers = dict(response_headers)
+        if "content-length" not in (k.lower() for k in headers.keys()):
+            headers["Content-Length"] = str(len(response_body))
+        
+        # Ensure CORS headers are set
+        headers.setdefault("Access-Control-Allow-Origin", "*")
+        
+        # Return the response
+        return func.HttpResponse(
+            body=response_body,
+            status_code=response_status,
+            headers=headers
+        )
+        
+    except Exception as e:
+        logger.exception("Error processing request")
+        error_response = {
+            "status": "error",
+            "error": str(e),
+            "timestamp": datetime.utcnow().isoformat()
+        }
+        error_body = json.dumps(error_response).encode("utf-8")
+        return func.HttpResponse(
+            body=error_body,
+            status_code=500,
+            headers={
+                "Content-Type": "application/json",
+                "Content-Length": str(len(error_body)),
+                "Access-Control-Allow-Origin": "*"
+            }
+        )

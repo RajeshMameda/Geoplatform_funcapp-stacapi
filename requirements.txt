@@ -12,6 +12,7 @@ geopandas
 shapely
 pyproj
 fiona
+geoalchemy2
 
 # STAC API
 stac-fastapi-core
@@ -22,3 +23,6 @@ pygeofilter
 # Azure
 azure-functions
 azure-storage-blob
+azure-identity
+azure-keyvault-secrets
+python-dotenv
