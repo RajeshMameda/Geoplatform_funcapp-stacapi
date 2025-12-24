@@ -1,41 +1,18 @@
-# Python Function App to Linux on Azure
-# Build a Python function app and deploy it to Azure as a Linux function app.
-# Add steps that analyze code, save build artifacts, deploy, and more:
-# https://docs.microsoft.com/azure/devops/pipelines/languages/python
-
-trigger:
-- main
-
-variables:
-  # Service connection name (created in Azure DevOps)
-  azureSubscription: 'azure-pipeline'
-  
-  # Function app name
-  functionAppName: 'geofuncapp'
-  
-  # Agent VM image name
-  vmImageName: 'ubuntu-latest'
-  
-  # Working Directory
-  workingDirectory: '$(System.DefaultWorkingDirectory)/'
-
 stages:
-- stage: Build
-  displayName: 'Build stage'
-  
+- stage: BuildAndDeploy
+  displayName: 'Build and Deploy'
   jobs:
-  - job: Build
-    displayName: 'Build'
+  - job: BuildAndDeploy
+    displayName: 'Build and Deploy'
     pool:
-      vmImage: $(vmImageName)
-
+      vmImage: 'ubuntu-latest'
     steps:
+    # Build steps
     - bash: |
         if [ -f extensions.csproj ]
         then
             dotnet build extensions.csproj --runtime ubuntu.22.04-x64 --output ./bin 
         fi
-      workingDirectory: $(workingDirectory)
       displayName: 'Build extensions'
 
     - task: UsePythonVersion@0
@@ -48,46 +25,24 @@ stages:
         source antenv/bin/activate
         python -m pip install --upgrade pip
         pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
-      workingDirectory: $(workingDirectory)
       displayName: 'Install application dependencies'
 
     - task: ArchiveFiles@2
       displayName: 'Archive files'
       inputs:
-        rootFolderOrFile: '$(workingDirectory)'
+        rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
         includeRootFolder: false
         archiveType: zip
         archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
         replaceExistingArchive: true
 
-    - publish: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-      artifact: drop
-
-- stage: Deploy
-  displayName: 'Deploy stage'
-  dependsOn: Build
-  condition: succeeded()
-
-  jobs:
-  - job: Deploy
-    displayName: 'Deploy'
-    pool:
-      vmImage: $(vmImageName)
-
-    steps:
-    - task: DownloadPipelineArtifact@2
-      displayName: 'Download Pipeline Artifact'
-      inputs:
-        buildType: 'current'
-        artifactName: 'drop'
-        targetPath: '$(Pipeline.Workspace)/drop'
-
+    # Deploy steps
     - task: AzureFunctionApp@1
       displayName: 'Azure Function App Deploy'
       inputs:
         azureSubscription: '$(azureSubscription)'
         appType: 'functionAppLinux'
         appName: '$(functionAppName)'
-        package: '$(Pipeline.Workspace)/drop/$(Build.BuildId).zip'
+        package: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
         runtimeStack: 'PYTHON|3.9'
         startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
