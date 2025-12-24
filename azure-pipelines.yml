@@ -1,3 +1,10 @@
+# Add these variables at the top of your file
+variables:
+  # Service connection name (created in Azure DevOps)
+  azureSubscription: 'azure-pipeline'  # Make sure this matches your service connection name
+  # Function app name (must match your Azure Function App name)
+  functionAppName: 'geofuncapp'
+
 stages:
 - stage: BuildAndDeploy
   displayName: 'Build and Deploy'
