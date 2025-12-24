@@ -69,29 +69,25 @@ stages:
   condition: succeeded()
 
   jobs:
-  - deployment: Deploy
-    displayName: Deploy
-    environment: 'AzureCloud'
+  - job: Deploy
+    displayName: 'Deploy'
     pool:
       vmImage: $(vmImageName)
 
-    strategy:
-      runOnce:
-        deploy:
-          steps:
-          - task: DownloadPipelineArtifact@2
-            displayName: 'Download Pipeline Artifact'
-            inputs:
-              buildType: 'current'
-              artifactName: 'drop'
-              targetPath: '$(Pipeline.Workspace)/drop'
+    steps:
+    - task: DownloadPipelineArtifact@2
+      displayName: 'Download Pipeline Artifact'
+      inputs:
+        buildType: 'current'
+        artifactName: 'drop'
+        targetPath: '$(Pipeline.Workspace)/drop'
 
-          - task: AzureFunctionApp@1
-            displayName: 'Azure Function App Deploy'
-            inputs:
-              azureSubscription: '$(azureSubscription)'
-              appType: 'functionAppLinux'
-              appName: '$(functionAppName)'
-              package: '$(Pipeline.Workspace)/drop/$(Build.BuildId).zip'
-              runtimeStack: 'PYTHON|3.9'
-              startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
+    - task: AzureFunctionApp@1
+      displayName: 'Azure Function App Deploy'
+      inputs:
+        azureSubscription: '$(azureSubscription)'
+        appType: 'functionAppLinux'
+        appName: '$(functionAppName)'
+        package: '$(Pipeline.Workspace)/drop/$(Build.BuildId).zip'
+        runtimeStack: 'PYTHON|3.9'
+        startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
