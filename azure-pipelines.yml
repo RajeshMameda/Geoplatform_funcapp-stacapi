@@ -1,43 +1,35 @@
 variables:
-  azureSubscription: 'azure-pipeline'
   functionAppName: 'geofuncapp'
+  resourceGroup: 'geo data'  # Replace with your Azure resource group
 
 pool:
   vmImage: 'ubuntu-latest'
 
 steps:
-- bash: |
-    if [ -f extensions.csproj ]; then
-        dotnet build extensions.csproj --runtime ubuntu.22.04-x64 --output ./bin 
-    fi
-  displayName: 'Build extensions'
-
 - task: UsePythonVersion@0
   displayName: 'Use Python 3.9'
   inputs:
     versionSpec: '3.9'
 
 - bash: |
-    python -m venv antenv
-    source antenv/bin/activate
     python -m pip install --upgrade pip
     pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
   displayName: 'Install dependencies'
 
-- task: ArchiveFiles@2
-  displayName: 'Archive files'
-  inputs:
-    rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
-    includeRootFolder: false
-    archiveType: zip
-    archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-
-- task: AzureFunctionApp@1
-  displayName: 'Deploy to Azure Functions'
-  inputs:
-    azureSubscription: '$(azureSubscription)'
-    appType: 'functionAppLinux'
-    appName: '$(functionAppName)'
-    package: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-    runtimeStack: 'PYTHON|3.9'
-    startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
+- bash: |
+    # Install Azure CLI
+    curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+    
+    # Zip the function app
+    zip -r function-app.zip .
+    
+    # Deploy using Azure CLI
+    az login --service-principal -u "$(ARM_CLIENT_ID)" -p "$(ARM_CLIENT_SECRET)" --tenant "$(ARM_TENANT_ID)"
+    az account set --subscription "$(ARM_SUBSCRIPTION_ID)"
+    az functionapp deployment source config-zip -g $(resourceGroup) -n $(functionAppName) --src function-app.zip
+  displayName: 'Deploy using Azure CLI'
+  env:
+    ARM_CLIENT_ID: $(servicePrincipalId)
+    ARM_CLIENT_SECRET: $(servicePrincipalKey)
+    ARM_TENANT_ID: $(tenantId)
+    ARM_SUBSCRIPTION_ID: $(subscriptionId)
