@@ -1,55 +1,43 @@
-# Add these variables at the top of your file
 variables:
-  # Service connection name (created in Azure DevOps)
-  azureSubscription: 'azure-pipeline'  # Make sure this matches your service connection name
-  # Function app name (must match your Azure Function App name)
+  azureSubscription: 'azure-pipeline'
   functionAppName: 'geofuncapp'
 
-stages:
-- stage: BuildAndDeploy
-  displayName: 'Build and Deploy'
-  jobs:
-  - job: BuildAndDeploy
-    displayName: 'Build and Deploy'
-    pool:
-      vmImage: 'ubuntu-latest'
-    steps:
-    # Build steps
-    - bash: |
-        if [ -f extensions.csproj ]
-        then
-            dotnet build extensions.csproj --runtime ubuntu.22.04-x64 --output ./bin 
-        fi
-      displayName: 'Build extensions'
+pool:
+  vmImage: 'ubuntu-latest'
 
-    - task: UsePythonVersion@0
-      displayName: 'Use Python 3.9'
-      inputs:
-        versionSpec: '3.9'
+steps:
+- bash: |
+    if [ -f extensions.csproj ]; then
+        dotnet build extensions.csproj --runtime ubuntu.22.04-x64 --output ./bin 
+    fi
+  displayName: 'Build extensions'
 
-    - bash: |
-        python -m venv antenv
-        source antenv/bin/activate
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
-      displayName: 'Install application dependencies'
+- task: UsePythonVersion@0
+  displayName: 'Use Python 3.9'
+  inputs:
+    versionSpec: '3.9'
 
-    - task: ArchiveFiles@2
-      displayName: 'Archive files'
-      inputs:
-        rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
-        includeRootFolder: false
-        archiveType: zip
-        archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-        replaceExistingArchive: true
+- bash: |
+    python -m venv antenv
+    source antenv/bin/activate
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
+  displayName: 'Install dependencies'
 
-    # Deploy steps
-    - task: AzureFunctionApp@1
-      displayName: 'Azure Function App Deploy'
-      inputs:
-        azureSubscription: '$(azureSubscription)'
-        appType: 'functionAppLinux'
-        appName: '$(functionAppName)'
-        package: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-        runtimeStack: 'PYTHON|3.9'
-        startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
+- task: ArchiveFiles@2
+  displayName: 'Archive files'
+  inputs:
+    rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
+    includeRootFolder: false
+    archiveType: zip
+    archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+
+- task: AzureFunctionApp@1
+  displayName: 'Deploy to Azure Functions'
+  inputs:
+    azureSubscription: '$(azureSubscription)'
+    appType: 'functionAppLinux'
+    appName: '$(functionAppName)'
+    package: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+    runtimeStack: 'PYTHON|3.9'
+    startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
