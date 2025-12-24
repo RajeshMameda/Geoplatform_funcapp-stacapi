@@ -8,7 +8,7 @@ trigger:
 
 variables:
   # Azure Resource Manager connection created during pipeline creation
-  azureSubscription: 'b7248e49-9b73-4876-afa3-769ebe66be0c'
+  azureSubscription: 'a54c4ded-802d-4fd1-8481-fc58eba5f8b9'
 
   # Function app name
   functionAppName: 'geofuncapp'
