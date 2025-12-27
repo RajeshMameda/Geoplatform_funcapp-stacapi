@@ -1,6 +1,6 @@
 variables:
   functionAppName: 'geofuncapp'
-  resourceGroup: 'geo data'  # Keep your resource group name
+  resourceGroup: 'geo data'
 
 pool:
   vmImage: 'ubuntu-latest'
@@ -16,20 +16,19 @@ steps:
     pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
   displayName: 'Install dependencies'
 
-- task: ArchiveFiles@2
-  displayName: 'Create zip package'
-  inputs:
-    rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
-    includeRootFolder: false
-    archiveType: 'zip'
-    archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-
-- task: AzureWebApp@1
+- bash: |
+    # Install Azure CLI
+    curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+    
+    # Login using service principal
+    az login --service-principal -u "$(servicePrincipalId)" -p "$(servicePrincipalKey)" --tenant "$(tenantId)"
+    az account set --subscription "$(subscriptionId)"
+    
+    # Deploy function app
+    func azure functionapp publish $(functionAppName) --python
   displayName: 'Deploy to Azure Functions'
-  inputs:
-    azureSubscription: 'azure-pipeline'  # Your service connection name
-    appType: 'functionAppLinux'
-    appName: '$(functionAppName)'
-    package: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-    runtimeStack: 'PYTHON|3.9'
-    startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
+  env:
+    servicePrincipalId: $(servicePrincipalId)
+    servicePrincipalKey: $(servicePrincipalKey)
+    tenantId: $(tenantId)
+    subscriptionId: $(subscriptionId)
