@@ -3,7 +3,7 @@ variables:
   resourceGroup: 'geo data'
 
 pool:
-  vmImage: 'ubuntu-latest'
+  vmImage: 'windows-latest'  # Changed to Windows agent
 
 steps:
 - task: UsePythonVersion@0
@@ -16,19 +16,24 @@ steps:
     pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
   displayName: 'Install dependencies'
 
-- bash: |
-    # Install Azure CLI
-    curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
-    
-    # Login using service principal
-    az login --service-principal -u "$(servicePrincipalId)" -p "$(servicePrincipalKey)" --tenant "$(tenantId)"
-    az account set --subscription "$(subscriptionId)"
-    
-    # Deploy function app
-    func azure functionapp publish $(functionAppName) --python
+- task: AzurePowerShell@5
   displayName: 'Deploy to Azure Functions'
+  inputs:
+    azureSubscription: 'azure-pipeline'  # Your service connection name
+    ScriptType: 'InlineScript'
+    Inline: |
+      # Install Azure Functions Core Tools
+      npm install -g azure-functions-core-tools@4 --unsafe-perm true
+      
+      # Login using service principal
+      $securePassword = ConvertTo-SecureString "$(servicePrincipalKey)" -AsPlainText -Force
+      $pscredential = New-Object System.Management.Automation.PSCredential("$(servicePrincipalId)", $securePassword)
+      Connect-AzAccount -ServicePrincipal -Credential $pscredential -Tenant "$(tenantId)"
+      
+      # Deploy function app
+      func azure functionapp publish "$(functionAppName)" --python
+    azurePowerShellVersion: 'LatestVersion'
   env:
     servicePrincipalId: $(servicePrincipalId)
     servicePrincipalKey: $(servicePrincipalKey)
     tenantId: $(tenantId)
-    subscriptionId: $(subscriptionId)
