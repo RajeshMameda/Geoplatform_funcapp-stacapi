@@ -2,25 +2,23 @@ trigger:
 - main
 
 pool:
-  vmImage: 'ubuntu-latest'
+  vmImage: ubuntu-latest
 
 steps:
+- checkout: self
+  fetchDepth: 1
+
+- task: UsePythonVersion@0
+  inputs:
+    versionSpec: '3.10'
+
 - script: |
-    # Install Python
-    sudo apt-get update
-    sudo apt-get install -y python3-pip
-    python3 -m pip install --upgrade pip
-    pip3 install -r requirements.txt
-    
-    # Install Azure Functions Core Tools
-    curl https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > microsoft.gpg
-    sudo mv microsoft.gpg /etc/apt/trusted.gpg.d/microsoft.gpg
-    sudo sh -c 'echo "deb [arch=amd64] https://packages.microsoft.com/debian/$(lsb_release -rs | cut -d'.' -f 1)/prod $(lsb_release -cs) main" > /etc/apt/sources.list.d/dotnetdev.list'
-    sudo apt-get update
-    sudo apt-get install -y azure-functions-core-tools-4
-    
-    # Deploy
+    set -e
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
+
+    npm i -g azure-functions-core-tools@4 --unsafe-perm true
     func azure functionapp publish geofuncapp --python
-  displayName: 'Deploy Function App'
+  displayName: Deploy Function App
   env:
     AZURE_FUNCTIONAPP_PUBLISH_PROFILE: $(AZURE_FUNCTIONAPP_PUBLISH_PROFILE)
