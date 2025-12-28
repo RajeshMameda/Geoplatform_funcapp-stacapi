@@ -11,8 +11,11 @@ steps:
 - script: |
     python -m pip install --upgrade pip
     pip install -r requirements.txt
-    npm install -g azure-functions-core-tools@4 --unsafe-perm
+    curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
+    az login --service-principal -u "$(servicePrincipalId)" -p "$(servicePrincipalKey)" --tenant "$(tenantId)"
     func azure functionapp publish $(functionAppName) --python
-  displayName: 'Install and Deploy'
+  displayName: 'Deploy'
   env:
-    AZURE_FUNCTIONAPP_PUBLISH_PROFILE: $(AZURE_FUNCTIONAPP_PUBLISH_PROFILE)
+    servicePrincipalId: $(servicePrincipalId)
+    servicePrincipalKey: $(servicePrincipalKey)
+    tenantId: $(tenantId)
