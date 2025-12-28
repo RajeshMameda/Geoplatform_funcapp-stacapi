@@ -2,28 +2,29 @@ trigger:
 - main
 
 pool:
-  vmImage: 'windows-latest'
+  vmImage: 'ubuntu-latest'
 
 variables:
   functionAppName: 'geofuncapp'
-  pythonVersion: '3.9'
+  resourceGroup: 'geo_data'  # Add your resource group name here
 
 steps:
-- task: UsePythonVersion@0
-  displayName: 'Use Python $(pythonVersion)'
-  inputs:
-    versionSpec: '$(pythonVersion)'
-
-- script: |
-    python -m pip install --upgrade pip
-    pip install -r requirements.txt --target=".python_packages\lib\site-packages"
-  displayName: 'Install dependencies'
-
-- task: AzureFunctionApp@1
+- task: AzureCLI@2
   displayName: 'Deploy to Azure Functions'
   inputs:
     azureSubscription: 'azure-pipeline'
-    appType: 'functionApp'
-    appName: '$(functionAppName)'
-    package: '$(System.DefaultWorkingDirectory)'
-    runtimeStack: 'PYTHON|3.9'
+    scriptType: 'bash'
+    scriptLocation: 'inlineScript'
+    inlineScript: |
+      # Install Azure Functions Core Tools
+      npm install -g azure-functions-core-tools@4 --unsafe-perm true
+      
+      # Install requirements
+      python -m pip install --upgrade pip
+      pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
+      
+      # Login using service principal from service connection
+      az login --service-principal -u "$(servicePrincipalId)" -p "$(servicePrincipalKey)" --tenant "$(tenantId)"
+      
+      # Deploy function app
+      func azure functionapp publish $(functionAppName) --python
