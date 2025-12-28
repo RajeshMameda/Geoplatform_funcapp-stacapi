@@ -5,29 +5,57 @@ pool:
   vmImage: 'ubuntu-latest'
 
 variables:
-  functionAppName: 'geofuncapp'
+  functionAppName: 'geofuncapp'  # Update this to match your Function App name
   pythonVersion: '3.9'
 
-jobs:
-- job: BuildAndDeploy
-  displayName: 'Build and Deploy'
-  steps:
-  - task: UsePythonVersion@0
-    displayName: 'Use Python $(pythonVersion)'
-    inputs:
-      versionSpec: '$(pythonVersion)'
+stages:
+- stage: Build
+  displayName: 'Build and package'
+  jobs:
+  - job: Build
+    steps:
+    - task: UsePythonVersion@0
+      displayName: 'Use Python $(pythonVersion)'
+      inputs:
+        versionSpec: '$(pythonVersion)'
 
-  - script: |
-      python -m pip install --upgrade pip
-      pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
-    displayName: 'Install dependencies'
+    - script: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
+      displayName: 'Install dependencies'
 
-  - task: AzureFunctionApp@1
-    displayName: 'Deploy to Azure Functions'
-    inputs:
-      azureSubscription: 'azure-pipeline'
-      appType: 'functionAppLinux'
-      appName: '$(functionAppName)'
-      package: '$(System.DefaultWorkingDirectory)'
-      runtimeStack: 'PYTHON|3.9'
-      startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
+    - task: ArchiveFiles@2
+      displayName: 'Create deployment package'
+      inputs:
+        rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
+        includeRootFolder: false
+        archiveType: 'zip'
+        archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+        replaceExistingArchive: true
+
+    - publish: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
+      artifact: drop
+
+- stage: Deploy
+  displayName: 'Deploy to Azure Functions'
+  dependsOn: Build
+  condition: succeeded()
+  jobs:
+  - deployment: Deploy
+    environment: 'dev'  # Create this environment in Azure DevOps
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - download: current
+            artifact: drop
+          
+          - task: AzureFunctionApp@1
+            displayName: 'Deploy to Azure Functions'
+            inputs:
+              azureSubscription: 'azure-pipeline'  # Your service connection name
+              appType: 'functionAppLinux'
+              appName: '$(functionAppName)'
+              package: '$(Pipeline.Workspace)/drop/$(Build.BuildId).zip'
+              runtimeStack: 'PYTHON|3.9'
+              startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
