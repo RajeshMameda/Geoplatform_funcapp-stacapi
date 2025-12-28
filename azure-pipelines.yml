@@ -9,16 +9,10 @@ variables:
 
 steps:
 - script: |
-    echo "##vso[task.setvariable variable=PYTHONPATH]$(Build.SourcesDirectory)"
     python -m pip install --upgrade pip
-    pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
-  displayName: 'Install dependencies'
-
-- task: AzureCLI@2
-  displayName: 'Deploy to Azure Functions'
-  inputs:
-    azureSubscription: 'azure-pipeline'
-    scriptType: 'bash'
-    scriptLocation: 'inlineScript'
-    inlineScript: |
-      func azure functionapp publish $(functionAppName) --python
+    pip install -r requirements.txt
+    npm install -g azure-functions-core-tools@4 --unsafe-perm
+    func azure functionapp publish $(functionAppName) --python
+  displayName: 'Install and Deploy'
+  env:
+    AZURE_FUNCTIONAPP_PUBLISH_PROFILE: $(AZURE_FUNCTIONAPP_PUBLISH_PROFILE)
