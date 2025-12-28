@@ -1,39 +1,30 @@
-variables:
-  functionAppName: 'geofuncapp'
-  resourceGroup: 'geo data'
+trigger:
+- main
 
 pool:
-  vmImage: 'windows-latest'  # Changed to Windows agent
+  vmImage: 'ubuntu-latest'
+
+variables:
+  functionAppName: 'geofuncapp'
+  pythonVersion: '3.9'
 
 steps:
 - task: UsePythonVersion@0
-  displayName: 'Use Python 3.9'
+  displayName: 'Use Python $(pythonVersion)'
   inputs:
-    versionSpec: '3.9'
+    versionSpec: '$(pythonVersion)'
 
-- bash: |
+- script: |
     python -m pip install --upgrade pip
     pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
   displayName: 'Install dependencies'
 
-- task: AzurePowerShell@5
+- task: AzureFunctionApp@1
   displayName: 'Deploy to Azure Functions'
   inputs:
-    azureSubscription: 'azure-pipeline'  # Your service connection name
-    ScriptType: 'InlineScript'
-    Inline: |
-      # Install Azure Functions Core Tools
-      npm install -g azure-functions-core-tools@4 --unsafe-perm true
-      
-      # Login using service principal
-      $securePassword = ConvertTo-SecureString "$(servicePrincipalKey)" -AsPlainText -Force
-      $pscredential = New-Object System.Management.Automation.PSCredential("$(servicePrincipalId)", $securePassword)
-      Connect-AzAccount -ServicePrincipal -Credential $pscredential -Tenant "$(tenantId)"
-      
-      # Deploy function app
-      func azure functionapp publish "$(functionAppName)" --python
-    azurePowerShellVersion: 'LatestVersion'
-  env:
-    servicePrincipalId: $(servicePrincipalId)
-    servicePrincipalKey: $(servicePrincipalKey)
-    tenantId: $(tenantId)
+    azureSubscription: 'azure-pipeline'
+    appType: 'functionAppLinux'
+    appName: '$(functionAppName)'
+    package: '$(System.DefaultWorkingDirectory)'
+    runtimeStack: 'PYTHON|3.9'
+    startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
