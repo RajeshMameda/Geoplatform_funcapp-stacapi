@@ -8,23 +8,26 @@ variables:
   functionAppName: 'geofuncapp'
   pythonVersion: '3.9'
 
-steps:
-- task: UsePythonVersion@0
-  displayName: 'Use Python $(pythonVersion)'
-  inputs:
-    versionSpec: '$(pythonVersion)'
+jobs:
+- job: BuildAndDeploy
+  displayName: 'Build and Deploy'
+  steps:
+  - task: UsePythonVersion@0
+    displayName: 'Use Python $(pythonVersion)'
+    inputs:
+      versionSpec: '$(pythonVersion)'
 
-- script: |
-    python -m pip install --upgrade pip
-    pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
-  displayName: 'Install dependencies'
+  - script: |
+      python -m pip install --upgrade pip
+      pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
+    displayName: 'Install dependencies'
 
-- task: AzureFunctionApp@1
-  displayName: 'Deploy to Azure Functions'
-  inputs:
-    azureSubscription: 'azure-pipeline'
-    appType: 'functionAppLinux'
-    appName: '$(functionAppName)'
-    package: '$(System.DefaultWorkingDirectory)'
-    runtimeStack: 'PYTHON|3.9'
-    startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
+  - task: AzureFunctionApp@1
+    displayName: 'Deploy to Azure Functions'
+    inputs:
+      azureSubscription: 'azure-pipeline'
+      appType: 'functionAppLinux'
+      appName: '$(functionAppName)'
+      package: '$(System.DefaultWorkingDirectory)'
+      runtimeStack: 'PYTHON|3.9'
+      startUpCommand: 'python -m azure_functions_worker --host 0.0.0.0 --port 80'
