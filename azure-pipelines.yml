@@ -2,16 +2,13 @@ trigger:
 - main
 
 pool:
-  vmImage: 'ubuntu-latest'
+  vmImage: 'windows-latest'
 
 variables:
   functionAppName: 'geofuncapp'
   pythonVersion: '3.9'
 
 steps:
-- checkout: self
-  fetchDepth: 1
-
 - task: UsePythonVersion@0
   displayName: 'Use Python $(pythonVersion)'
   inputs:
@@ -19,14 +16,14 @@ steps:
 
 - script: |
     python -m pip install --upgrade pip
-    pip install -r requirements.txt --target="./.python_packages/lib/site-packages"
+    pip install -r requirements.txt --target=".python_packages\lib\site-packages"
   displayName: 'Install dependencies'
 
 - task: AzureFunctionApp@1
   displayName: 'Deploy to Azure Functions'
   inputs:
     azureSubscription: 'azure-pipeline'
-    appType: 'functionAppLinux'
+    appType: 'functionApp'
     appName: '$(functionAppName)'
     package: '$(System.DefaultWorkingDirectory)'
     runtimeStack: 'PYTHON|3.9'
