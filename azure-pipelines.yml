@@ -1,24 +1,68 @@
 trigger:
 - main
 
+# Self-hosted agent pool (your Mac agent)
 pool:
-  vmImage: ubuntu-latest
+  name: SelfHostedPool
+
+variables:
+  # Change this to your Function App name in Azure
+  FUNCTION_APP_NAME: "geofuncapp"
+  PYTHON_VERSION: "3.10"
 
 steps:
 - checkout: self
   fetchDepth: 1
 
-- task: UsePythonVersion@0
-  inputs:
-    versionSpec: '3.10'
-
 - script: |
-    set -e
-    python -m pip install --upgrade pip
-    pip install -r requirements.txt
+    set -euo pipefail
 
-    npm i -g azure-functions-core-tools@4 --unsafe-perm true
-    func azure functionapp publish geofuncapp --python
-  displayName: Deploy Function App
+    echo "=== System Info ==="
+    uname -a
+    sw_vers || true
+
+    echo "=== Python Check ==="
+    if command -v python3 >/dev/null 2>&1; then
+      python3 --version
+    else
+      echo "ERROR: python3 not found on agent. Install Python 3.x on this Mac."
+      exit 1
+    fi
+
+    echo "=== Pip Upgrade ==="
+    python3 -m pip install --upgrade pip
+
+    echo "=== Install requirements ==="
+    if [ -f "requirements.txt" ]; then
+      python3 -m pip install -r requirements.txt
+    else
+      echo "No requirements.txt found. Skipping."
+    fi
+
+    echo "=== Azure Functions Core Tools Check ==="
+    if command -v func >/dev/null 2>&1; then
+      func --version
+    else
+      echo "func not found. Installing Azure Functions Core Tools v4..."
+
+      # Prefer npm install (most reliable)
+      if command -v npm >/dev/null 2>&1; then
+        npm i -g azure-functions-core-tools@4 --unsafe-perm true
+      # Fallback: Homebrew (if you use brew on Mac)
+      elif command -v brew >/dev/null 2>&1; then
+        brew tap azure/functions
+        brew install azure-functions-core-tools@4
+      else
+        echo "ERROR: Neither npm nor brew found. Install Node/npm or Homebrew, then rerun."
+        exit 1
+      fi
+
+      func --version
+    fi
+
+    echo "=== Deploy to Azure Function App ==="
+    func azure functionapp publish "$(FUNCTION_APP_NAME)" --python
+  displayName: "Build + Deploy Azure Function (Python)"
   env:
+    # Create this as a SECRET variable in Azure DevOps pipeline variables or a variable group
     AZURE_FUNCTIONAPP_PUBLISH_PROFILE: $(AZURE_FUNCTIONAPP_PUBLISH_PROFILE)
