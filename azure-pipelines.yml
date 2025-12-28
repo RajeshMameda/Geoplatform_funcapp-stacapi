@@ -4,18 +4,23 @@ trigger:
 pool:
   vmImage: 'ubuntu-latest'
 
-variables:
-  functionAppName: 'geofuncapp'
-
 steps:
 - script: |
-    python -m pip install --upgrade pip
-    pip install -r requirements.txt
-    curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
-    az login --service-principal -u "$(servicePrincipalId)" -p "$(servicePrincipalKey)" --tenant "$(tenantId)"
-    func azure functionapp publish $(functionAppName) --python
-  displayName: 'Deploy'
+    # Install Python
+    sudo apt-get update
+    sudo apt-get install -y python3-pip
+    python3 -m pip install --upgrade pip
+    pip3 install -r requirements.txt
+    
+    # Install Azure Functions Core Tools
+    curl https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > microsoft.gpg
+    sudo mv microsoft.gpg /etc/apt/trusted.gpg.d/microsoft.gpg
+    sudo sh -c 'echo "deb [arch=amd64] https://packages.microsoft.com/debian/$(lsb_release -rs | cut -d'.' -f 1)/prod $(lsb_release -cs) main" > /etc/apt/sources.list.d/dotnetdev.list'
+    sudo apt-get update
+    sudo apt-get install -y azure-functions-core-tools-4
+    
+    # Deploy
+    func azure functionapp publish geofuncapp --python
+  displayName: 'Deploy Function App'
   env:
-    servicePrincipalId: $(servicePrincipalId)
-    servicePrincipalKey: $(servicePrincipalKey)
-    tenantId: $(tenantId)
+    AZURE_FUNCTIONAPP_PUBLISH_PROFILE: $(AZURE_FUNCTIONAPP_PUBLISH_PROFILE)
